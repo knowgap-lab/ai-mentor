@@ -8,7 +8,8 @@ export QA_VM_SSH_HOST="acceptance-test@127.0.0.1"
 export VM_HYPERVISOR_ACCESS="/bin/true"
 
 STUB_DIR="$(mktemp -d)"
-trap 'rm -rf "$STUB_DIR"' EXIT
+HOME_EMPTY="$(mktemp -d)"
+trap 'rm -rf "$STUB_DIR" "$HOME_EMPTY"' EXIT
 
 cat >"$STUB_DIR/terraform" <<'STUB'
 #!/usr/bin/env bash
@@ -42,6 +43,7 @@ source "$ROOT/tools/vm-acceptance-guest.sh"
 
 unset TF_VAR_acceptance_ssh_public_key
 unset ACCEPTANCE_SSH_PUBLIC_KEY
+export HOME="$HOME_EMPTY"
 
 set +e
 step_second_plan >/dev/null 2>&1
@@ -49,6 +51,20 @@ missing_status=$?
 set -e
 if [[ "$missing_status" -ne 1 ]]; then
   echo "second_plan_ssh_key_test: missing key expected exit=1, got $missing_status" >&2
+  exit 1
+fi
+
+mkdir -p "$HOME/.ssh"
+printf '%s\n' 'ssh-ed25519 AAAA acceptance-key-from-file regression' >"$HOME/.ssh/id_ed25519.pub"
+unset ACCEPTANCE_SSH_PUBLIC_KEY
+unset TF_VAR_acceptance_ssh_public_key
+
+set +e
+step_second_plan >/dev/null 2>&1
+from_file_status=$?
+set -e
+if [[ "$from_file_status" -ne 0 ]]; then
+  echo "second_plan_ssh_key_test: key from ~/.ssh expected exit=0, got $from_file_status" >&2
   exit 1
 fi
 

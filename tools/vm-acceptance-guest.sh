@@ -4,14 +4,17 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=/dev/null
 source "$ROOT/tools/vm-acceptance-fields.sh"
+# shellcheck source=/dev/null
+source "$ROOT/tools/vm-acceptance-ssh-key.sh"
 # RELEASE_SHA задаётся tools/verify_release_sha.sh (родитель) или окружением deploy.
 RELEASE_SHA="${RELEASE_SHA:?RELEASE_SHA unset; run via tools/vm-acceptance.sh}"
 GUEST_OVERALL=0
 VM_FIELDS_FILE=""
 
 sync_acceptance_ssh_public_key_tf_var() {
-  if [[ -n "${ACCEPTANCE_SSH_PUBLIC_KEY:-}" ]]; then
-    export TF_VAR_acceptance_ssh_public_key="$ACCEPTANCE_SSH_PUBLIC_KEY"
+  if ! load_acceptance_ssh_public_key_tf_var; then
+    echo "terraform acceptance-vm: задайте TF_VAR_acceptance_ssh_public_key, ACCEPTANCE_SSH_PUBLIC_KEY или ~/.ssh/id_ed25519.pub" >&2
+    return 1
   fi
 }
 
@@ -119,7 +122,7 @@ terraform_contract_dir() {
 }
 
 terraform_vm_dir() {
-  sync_acceptance_ssh_public_key_tf_var
+  sync_acceptance_ssh_public_key_tf_var || return 1
   (
     cd "$ROOT/infra/terraform/acceptance-vm"
     terraform init -input=false >/dev/null
@@ -128,13 +131,13 @@ terraform_vm_dir() {
 }
 
 step_create() {
-  terraform_contract_dir terraform apply -auto-approve -input=false
-  bash "$ROOT/tools/vm-hypervisor-create.sh"
-  terraform_vm_dir terraform apply -auto-approve -input=false
+  terraform_contract_dir terraform apply -auto-approve -input=false || return $?
+  bash "$ROOT/tools/vm-hypervisor-create.sh" || return $?
+  terraform_vm_dir terraform apply -auto-approve -input=false || return $?
   sync_acceptance_ssh_host_from_tf
-  wait_ssh_guest
-  ssh_guest "uname -a" >/dev/null
-  ssh_guest "test -f /etc/os-release && grep -q '^ID=ubuntu' /etc/os-release"
+  wait_ssh_guest || return $?
+  ssh_guest "uname -a" >/dev/null || return $?
+  ssh_guest "test -f /etc/os-release && grep -q '^ID=ubuntu' /etc/os-release" || return $?
 }
 
 step_second_plan() {
@@ -315,21 +318,35 @@ run_guest_acceptance() {
     exit 1
   fi
 
-  guest_step_vm create step_create || true
-  guest_step_vm second_plan step_second_plan || true
-  guest_step_vm converge step_converge || true
-  guest_step_vm second_converge step_second_converge || true
-  if guest_step reboot step_reboot; then
-    guest_step reboot_post step_reboot_post_verify || true
-  else
-    vm_field reboot.services fail
-    vm_field reboot.readiness fail
-    vm_field reboot.data not_persisted
+  local create_ok=0
+  if guest_step_vm create step_create; then
+    create_ok=1
   fi
-  guest_step observability step_observability || true
-  guest_step verify step_verify || true
-  guest_step gotenberg step_gotenberg || true
-  guest_step no_pii step_no_pii || true
+
+  if [[ "$create_ok" -eq 1 ]]; then
+    guest_step_vm second_plan step_second_plan || true
+    guest_step_vm converge step_converge || true
+    guest_step_vm second_converge step_second_converge || true
+    if guest_step reboot step_reboot; then
+      guest_step reboot_post step_reboot_post_verify || true
+    else
+      vm_field reboot.services fail
+      vm_field reboot.readiness fail
+      vm_field reboot.data not_persisted
+    fi
+    guest_step observability step_observability || true
+    guest_step verify step_verify || true
+    guest_step gotenberg step_gotenberg || true
+    guest_step no_pii step_no_pii || true
+  else
+    echo "guest: create failed; skipping guest SSH and post-create steps"
+    vm_field terraform.second_plan blocked
+    vm_field ansible.converge blocked
+    vm_field ansible.second_converge blocked
+    vm_field reboot.services blocked
+    vm_field reboot.readiness blocked
+    vm_field reboot.data blocked
+  fi
 
   print_vm_evidence_summary
   echo "guest:overall: exit=$GUEST_OVERALL (not an attestation pass)"
