@@ -27,6 +27,7 @@ echo "vm-hypervisor-libvirt-apply: stack=$VM_STACK uri=$LIBVIRT_DEFAULT_URI RELE
   cd "$VM_STACK"
   terraform init -input=false
   prune_untracked_acceptance_libvirt_volumes "$VM_STACK"
+  prune_untracked_acceptance_libvirt_domain "$VM_STACK"
   terraform apply -auto-approve -input=false
   terraform output -json acceptance_ipv4 2>/dev/null || true
 )

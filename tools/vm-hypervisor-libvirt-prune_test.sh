@@ -10,7 +10,9 @@ mkdir -p "$STUB_BIN"
 
 STATE_FILE="$WORKDIR/terraform-state.list"
 VIRSH_VOLS="$WORKDIR/virsh-vols.txt"
+VIRSH_DOMAINS="$WORKDIR/virsh-domains.txt"
 : >"$VIRSH_VOLS"
+: >"$VIRSH_DOMAINS"
 
 cat >"$STUB_BIN/terraform" <<STUB
 #!/usr/bin/env bash
@@ -36,6 +38,44 @@ chmod +x "$STUB_BIN/terraform"
 
 cat >"$STUB_BIN/virsh" <<STUB
 #!/usr/bin/env bash
+virsh_domain_line() {
+  local name="\$1"
+  grep -E "^\${name}:" "$VIRSH_DOMAINS" | head -1 || true
+}
+if [[ "\${TF_STUB_VIRSH_DOMINFO_FAIL:-}" == 1 && "\${1:-}" == "dominfo" ]]; then
+  echo "virsh stub: permission denied" >&2
+  exit 2
+fi
+if [[ "\${1:-}" == "dominfo" ]]; then
+  name="\${2:-}"
+  if [[ -n "\$(virsh_domain_line "\$name")" ]]; then
+  exit 0
+  fi
+  echo "error: failed to get domain '\$name'" >&2
+  exit 1
+fi
+if [[ "\${1:-}" == "domstate" ]]; then
+  name="\${2:-}"
+  line="\$(virsh_domain_line "\$name")"
+  if [[ -z "\$line" ]]; then
+    echo "error: Domain not found" >&2
+    exit 1
+  fi
+  echo "\${line#*:}"
+  exit 0
+fi
+if [[ "\${1:-}" == "destroy" ]]; then
+  name="\${2:-}"
+  if sed -i "s|^\${name}:.*|\${name}:shut off|" "$VIRSH_DOMAINS"; then
+    exit 0
+  fi
+  exit 1
+fi
+if [[ "\${1:-}" == "undefine" ]]; then
+  name="\${2:-}"
+  sed -i "/^\${name}:/d" "$VIRSH_DOMAINS" || true
+  exit 0
+fi
 if [[ "\${1:-}" == "vol-info" ]]; then
   pool="\${3:-}"
   name="\${4:-}"
@@ -54,7 +94,7 @@ fi
 exit 1
 STUB
 chmod +x "$STUB_BIN/virsh"
-export VIRSH_VOLS
+export VIRSH_VOLS VIRSH_DOMAINS
 
 export PATH="$STUB_BIN:$PATH"
 # shellcheck source=/dev/null
@@ -128,5 +168,42 @@ for vol in ai-mentor-accept-guest-cloudinit.iso ai-mentor-accept-guest-disk ai-m
     exit 1
   fi
 done
+
+: >"$STATE_FILE"
+unset TF_STUB_STATE_LIST_FAIL TF_STUB_STATE_LIST_NO_STATE TF_STUB_VIRSH_DOMINFO_FAIL
+printf '%s\n' 'ai-mentor-accept-guest:running' >>"$VIRSH_DOMAINS"
+
+prune_untracked_acceptance_libvirt_domain "$WORKDIR/stack"
+if grep -qxF 'ai-mentor-accept-guest:running' "$VIRSH_DOMAINS" || \
+  grep -qxF 'ai-mentor-accept-guest:shut off' "$VIRSH_DOMAINS"; then
+  echo "prune_test: untracked domain should be undefined" >&2
+  exit 1
+fi
+
+printf '%s\n' 'libvirt_domain.acceptance' >>"$STATE_FILE"
+printf '%s\n' 'ai-mentor-accept-guest:running' >>"$VIRSH_DOMAINS"
+
+prune_untracked_acceptance_libvirt_domain "$WORKDIR/stack"
+if ! grep -qxF 'ai-mentor-accept-guest:running' "$VIRSH_DOMAINS"; then
+  echo "prune_test: domain tracked in state must not be undefined" >&2
+  exit 1
+fi
+
+: >"$STATE_FILE"
+unset TF_STUB_VIRSH_DOMINFO_FAIL
+export TF_STUB_VIRSH_DOMINFO_FAIL=1
+
+set +e
+prune_untracked_acceptance_libvirt_domain "$WORKDIR/stack"
+dom_prune_status=$?
+set -e
+if [[ "$dom_prune_status" -eq 0 ]]; then
+  echo "prune_test: dominfo failure must return non-zero" >&2
+  exit 1
+fi
+if ! grep -qxF 'ai-mentor-accept-guest:running' "$VIRSH_DOMAINS"; then
+  echo "prune_test: domain must remain on dominfo failure" >&2
+  exit 1
+fi
 
 echo "vm-hypervisor-libvirt-prune_test: ok"
