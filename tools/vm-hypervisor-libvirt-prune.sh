@@ -9,10 +9,15 @@ prune_untracked_acceptance_libvirt_volumes() {
     return 1
   fi
 
-  local state
-  if ! state="$(cd "$stack_dir" && terraform state list 2>&1)"; then
-    echo "vm-hypervisor-libvirt-prune: terraform state list failed; not deleting libvirt volumes" >&2
-    return 1
+  local state list_status=0
+  state="$(cd "$stack_dir" && terraform state list 2>&1)" || list_status=$?
+  if [[ "$list_status" -ne 0 ]]; then
+    if [[ "$state" == *"No state file was found"* ]]; then
+      state=""
+    else
+      echo "vm-hypervisor-libvirt-prune: terraform state list failed; not deleting libvirt volumes" >&2
+      return 1
+    fi
   fi
 
   local -a pairs=(

@@ -21,6 +21,10 @@ case "\${1:-}" in
         echo "terraform state list stub failure" >&2
         exit 1
       fi
+      if [[ "\${TF_STUB_STATE_LIST_NO_STATE:-}" == 1 ]]; then
+        echo "No state file was found!" >&2
+        exit 1
+      fi
       cat "$STATE_FILE"
       exit 0
     fi
@@ -57,6 +61,7 @@ export PATH="$STUB_BIN:$PATH"
 source "$ROOT/tools/vm-hypervisor-libvirt-prune.sh"
 
 : >"$STATE_FILE"
+unset TF_STUB_STATE_LIST_FAIL TF_STUB_STATE_LIST_NO_STATE
 printf '%s\n' 'default:ai-mentor-accept-guest-cloudinit.iso' >>"$VIRSH_VOLS"
 printf '%s\n' 'default:ai-mentor-accept-guest-disk' >>"$VIRSH_VOLS"
 printf '%s\n' 'default:ai-mentor-accept-guest-base' >>"$VIRSH_VOLS"
@@ -73,6 +78,7 @@ done
 printf '%s\n' 'libvirt_volume.acceptance_base' >>"$STATE_FILE"
 printf '%s\n' 'default:ai-mentor-accept-guest-base' >>"$VIRSH_VOLS"
 printf '%s\n' 'default:ai-mentor-accept-guest-disk' >>"$VIRSH_VOLS"
+unset TF_STUB_STATE_LIST_FAIL TF_STUB_STATE_LIST_NO_STATE
 
 prune_untracked_acceptance_libvirt_volumes "$WORKDIR/stack"
 
@@ -90,6 +96,22 @@ fi
 printf '%s\n' 'default:ai-mentor-accept-guest-cloudinit.iso' >>"$VIRSH_VOLS"
 printf '%s\n' 'default:ai-mentor-accept-guest-disk' >>"$VIRSH_VOLS"
 printf '%s\n' 'default:ai-mentor-accept-guest-base' >>"$VIRSH_VOLS"
+unset TF_STUB_STATE_LIST_FAIL
+export TF_STUB_STATE_LIST_NO_STATE=1
+
+prune_untracked_acceptance_libvirt_volumes "$WORKDIR/stack"
+for vol in ai-mentor-accept-guest-cloudinit.iso ai-mentor-accept-guest-disk ai-mentor-accept-guest-base; do
+  if grep -qxF "default:${vol}" "$VIRSH_VOLS"; then
+    echo "prune_test: no-state message should allow delete of $vol" >&2
+    exit 1
+  fi
+done
+
+: >"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-cloudinit.iso' >>"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-disk' >>"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-base' >>"$VIRSH_VOLS"
+unset TF_STUB_STATE_LIST_NO_STATE
 export TF_STUB_STATE_LIST_FAIL=1
 
 set +e
