@@ -6,6 +6,7 @@ RELEASE_SHA="$(git -C "$ROOT" rev-parse HEAD^{commit})"
 export RELEASE_SHA
 export QA_VM_SSH_HOST="acceptance-test@127.0.0.1"
 export VM_HYPERVISOR_ACCESS="/bin/true"
+export ACCEPTANCE_SSH_PUBLIC_KEY="ssh-ed25519 AAAA second-plan-test stub"
 
 STUB_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR"' EXIT
