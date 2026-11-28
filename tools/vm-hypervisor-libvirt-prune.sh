@@ -10,9 +10,10 @@ prune_untracked_acceptance_libvirt_volumes() {
   fi
 
   local state
-  state="$(
-    cd "$stack_dir" && terraform state list 2>/dev/null || true
-  )"
+  if ! state="$(cd "$stack_dir" && terraform state list 2>&1)"; then
+    echo "vm-hypervisor-libvirt-prune: terraform state list failed; not deleting libvirt volumes" >&2
+    return 1
+  fi
 
   local -a pairs=(
     "libvirt_cloudinit_disk.acceptance:${guest_label}-cloudinit.iso"

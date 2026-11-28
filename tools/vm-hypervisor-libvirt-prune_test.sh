@@ -17,6 +17,10 @@ cat >"$STUB_BIN/terraform" <<STUB
 case "\${1:-}" in
   state)
     if [[ "\${2:-}" == "list" ]]; then
+      if [[ "\${TF_STUB_STATE_LIST_FAIL:-}" == 1 ]]; then
+        echo "terraform state list stub failure" >&2
+        exit 1
+      fi
       cat "$STATE_FILE"
       exit 0
     fi
@@ -80,5 +84,27 @@ if grep -qxF 'default:ai-mentor-accept-guest-disk' "$VIRSH_VOLS"; then
   echo "prune_test: disk not in state must be deleted" >&2
   exit 1
 fi
+
+: >"$STATE_FILE"
+: >"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-cloudinit.iso' >>"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-disk' >>"$VIRSH_VOLS"
+printf '%s\n' 'default:ai-mentor-accept-guest-base' >>"$VIRSH_VOLS"
+export TF_STUB_STATE_LIST_FAIL=1
+
+set +e
+prune_untracked_acceptance_libvirt_volumes "$WORKDIR/stack"
+prune_status=$?
+set -e
+if [[ "$prune_status" -eq 0 ]]; then
+  echo "prune_test: expected failure when state list fails" >&2
+  exit 1
+fi
+for vol in ai-mentor-accept-guest-cloudinit.iso ai-mentor-accept-guest-disk ai-mentor-accept-guest-base; do
+  if ! grep -qxF "default:${vol}" "$VIRSH_VOLS"; then
+    echo "prune_test: volume $vol must remain when state list fails" >&2
+    exit 1
+  fi
+done
 
 echo "vm-hypervisor-libvirt-prune_test: ok"
