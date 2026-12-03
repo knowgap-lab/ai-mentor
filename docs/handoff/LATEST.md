@@ -2,30 +2,30 @@
 
 > Единственный перезаписываемый файл журнала. Обновляйте его в конце каждой сессии. Подробности — в [записях](entries/); протокол — в [README](README.md).
 
-**Обновлено:** 2026-11-28 (правило PR в AGENTS.md; deploy KVM runner env)
-**Ветка:** `cursor/deploy-kvm-runner-env-d5d4` — PR runner env для deploy §8
-**Этап:** в main — **каждое изменение через pull request** (AGENTS.md § Git); deploy §8 на acceptance-kvm.
+**Обновлено:** 2026-12-03 (queue-01 прошёл, ветка feat/queue-recalc)
+**Ветка:** `feat/queue-recalc` от `main` (`3dc5e53`)
+**Этап:** шаг 1 очереди пересчёта, закрыта только строка queue-01
 
 ## Где мы
 
 | Область | Готово | Не готово |
 |---|---|---|
-| AGENTS.md § Git | правило «всё через PR», доска = открытые PR | — (в main) |
-| release1-ci deploy | runner env на acceptance-kvm (PR #88) | гостевой pass на железе |
+| queue-01 / QU-R1 | `Enqueue` в той же транзакции, тест отката прошёл | pull request |
+| queue-02…queue-13 | — | не начаты |
 
 ## Что в работе сейчас
 
-PR [#88](https://github.com/knowgap-lab/ai-mentor/pull/88) — `tools/ci/vm-acceptance-runner-env.sh` для job `deploy`.
+`TestQU_R1_queue01`: событие `assignment_submitted` и задание в одной транзакции, после отката заданий ноль.
 
 ## Следующий шаг
 
-Merge PR #88; при libvirt на runner — полный `tools/vm-acceptance.sh`.
+queue-02 не писать, пока человек не попросит. Pull request человек не просил.
 
 ## Блокеры и вопросы
 
-На `acceptance-kvm` runner env из libvirt (см. `tools/ci/vm-acceptance-runner-env.sh`); иначе секреты GitHub. Schemathesis не зафиксирован в `tools/requirements.txt`.
+Таблица `queue.job` создаётся в тесте. Миграцию `18001` не предлагать: её держит PR #78.
 
 ## Куда смотреть
 
-- [2026-11-28-1920-cursor-agents-pr-rule-done.md](entries/2026-11-28-1920-cursor-agents-pr-rule-done.md)
-- [2026-11-28-1710-cursor-deploy-kvm-runner-env-done.md](entries/2026-11-28-1710-cursor-deploy-kvm-runner-env-done.md)
+- [2026-12-03-1003-grok-queue01-push.md](entries/2026-12-03-1003-grok-queue01-push.md)
+- [2026-12-03-0954-grok-queue01-done.md](entries/2026-12-03-0954-grok-queue01-done.md)
