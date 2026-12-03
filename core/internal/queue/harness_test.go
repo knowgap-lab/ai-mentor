@@ -66,6 +66,15 @@ func countJobs(t *testing.T, conn *pgx.Conn) int {
 	return n
 }
 
+func jobKind(t *testing.T, conn *pgx.Conn) string {
+	t.Helper()
+	var kind string
+	if err := conn.QueryRow(context.Background(), `SELECT kind FROM queue.job`).Scan(&kind); err != nil {
+		t.Fatalf("kind: %v", err)
+	}
+	return kind
+}
+
 var (
 	migrateOnce sync.Once
 	migrateExe  string
